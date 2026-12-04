@@ -106,21 +106,6 @@ function renderProfile() {
   appendLinks(links, data.profile.links);
 }
 
-function detailBlock(label, value) {
-  const block = element("div", "project-detail");
-  block.append(element("dt", "", label));
-  if (Array.isArray(value)) {
-    const list = element("ul");
-    value.forEach((item) => list.append(element("li", "", item)));
-    const description = element("dd");
-    description.append(list);
-    block.append(description);
-  } else {
-    block.append(element("dd", "", value));
-  }
-  return block;
-}
-
 function projectArticle(project) {
   const article = element("article", "project");
   article.dataset.track = project.track;
@@ -134,25 +119,26 @@ function projectArticle(project) {
   arrow.setAttribute("aria-hidden", "true");
   titleLink.append(arrow);
   title.append(titleLink);
-  identity.append(title, element("p", "project-period", project.period));
+  const meta = [project.period, project.team].filter(Boolean).join(" · ");
+  identity.append(title, element("p", "project-period", meta));
   const status = element("span", `status status-${project.track}`, project.status);
   const actions = element("div", "project-header-actions");
-  actions.append(status);
+  if (!project.metrics?.length || project.category === "research") actions.append(status);
   header.append(identity, actions);
 
   const body = element("div", "project-body");
-  body.append(element("p", "project-summary", project.summary));
-  const expandable = element("details", "project-expand");
-  const disclosure = element("summary", "", "역할과 판단");
-  disclosure.setAttribute("aria-label", `${project.title} — 역할과 판단`);
-  expandable.append(disclosure);
-  const details = element("dl", "project-details");
-  details.append(
-    detailBlock("내 역할", project.roleSummary),
-    detailBlock("핵심 판단", project.decision)
-  );
-  expandable.append(details);
-  body.append(expandable);
+  body.append(element("p", "project-hook", project.hook || project.summary));
+  if (project.metrics?.length) {
+    const metrics = element("ul", "project-metrics");
+    metrics.setAttribute("aria-label", `${project.title} 핵심 결과`);
+    project.metrics.forEach(({ value, label }) => {
+      const item = element("li");
+      item.append(element("strong", "", value), element("span", "", label));
+      metrics.append(item);
+    });
+    body.append(metrics);
+  }
+  if (project.roleSummary) body.append(element("p", "project-role", project.roleSummary));
 
   if (project.links.length) {
     const links = element("div", "project-links");

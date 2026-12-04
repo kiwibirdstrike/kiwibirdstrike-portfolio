@@ -118,11 +118,11 @@ assert.equal(stages[3].querySelector('.skill-select').attributes['aria-pressed']
 assert.equal(stages[2].querySelector('.skill-select').attributes['aria-pressed'], 'false');
 assert.equal(roots['#hero-lead'].children.length, 3);
 for (const article of articles) {
-  const disclosure = article.querySelector('.project-expand');
-  assert.equal(disclosure.querySelectorAll('.project-detail').length, 2);
-  assert.equal(disclosure.querySelectorAll('.project-media').length, 0);
+  assert.ok(!article.querySelector('.project-expand'));
+  assert.ok(article.querySelector('.project-hook')?.textContent);
+  assert.equal(article.querySelectorAll('.project-media').length, 0);
 }
-console.log('PASS: pagination to 20; categories; focus; diagram/row selection; hash changes; concise disclosures; 3 intro paragraphs');
+console.log('PASS: pagination to 20; categories; focus; diagram/row selection; hash changes; hook-first cards; 3 intro paragraphs');
 const detailScript = readFileSync(new URL('../project-page.js', import.meta.url), 'utf8');
 for (const project of context.window.PORTFOLIO_DATA.projects) {
   const target = new Element('main');
