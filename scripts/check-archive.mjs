@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 
@@ -7,7 +7,7 @@ class Element {
     this.tag = tag;
     this.children = [];
     this.dataset = {};
-    this.style = {};
+    this.style = { setProperty(name, value) { this[name] = value; } };
     this.attributes = {};
     this.handlers = {};
     this.className = '';
@@ -38,9 +38,10 @@ const document = {
 };
 const windowHandlers = {};
 const frames = [];
-const context = { document, requestAnimationFrame: fn => frames.push(fn), window: { innerHeight: 800, history: { pushState() {} }, matchMedia: () => ({ matches: false }), location: { hash: '' }, addEventListener: (name, handler) => { windowHandlers[name] = handler; } } };
+const context = { document, URLSearchParams, requestAnimationFrame: fn => frames.push(fn), window: { innerHeight: 800, history: { pushState() {} }, matchMedia: () => ({ matches: false }), location: { hash: '' }, addEventListener: (name, handler) => { windowHandlers[name] = handler; } } };
 vm.createContext(context);
-for (const file of ['portfolio-content.js', 'project-visuals.js', 'site.js']) {
+const hasStudy = existsSync(new URL('../notes/manifest.js', import.meta.url));
+for (const file of ['portfolio-content.js', 'project-visuals.js', ...(hasStudy ? ['notes/manifest.js', 'notes/graph.js', 'study-tree.js'] : []), 'site.js']) {
   vm.runInContext(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'), context);
 }
 const archive = roots['#project-archive'];
@@ -49,11 +50,13 @@ const more = roots['#load-more'];
 const articles = archive.querySelectorAll('.project');
 const visible = () => articles.filter(article => !article.hidden);
 const select = id => filters.handlers.click({ target: filters.children.find(button => button.dataset.filter === id) });
-const timelineItems = roots['#project-timeline'].querySelectorAll('.timeline-item');
+const allTimelineItems = roots['#project-timeline'].querySelectorAll('.timeline-item');
+const timelineItems = allTimelineItems.filter(item => item.dataset.projectId);
+assert.equal(allTimelineItems.length - timelineItems.length, context.window.PORTFOLIO_DATA.awards.filter(a => !a.projectId).length);
 assert.deepEqual(timelineItems.map(item => item.dataset.projectId), [
-  'booth-layout', 'lh-vacancy', 'wine-survey', 'weather-study', 'khd',
-  'care-demand', 'sports-location', 'kamp', 'tvspline', 'english-survey',
-  'lab-rooms', 'polygram', 'autoresearch', 'worldquant', 'jobis',
+  'booth-layout', 'lh-vacancy', 'crane-sphere', 'wine-survey', 'weather-study', 'khd',
+  'care-demand', 'sports-location', 'tvspline', 'english-survey',
+  'lab-rooms', 'jobis', 'polygram', 'autoresearch', 'worldquant',
   'lg-aimers-9', 'media-trust', 'eumseong-fire', 'gcer', 'port-matching'
 ]);
 for (const item of timelineItems) {
@@ -67,12 +70,13 @@ for (const item of timelineItems) {
 
 assert.equal(visible().length, 5);
 assert.equal(more.hidden, false);
-for (const expected of [10, 15, 20]) {
+const total = context.window.PORTFOLIO_DATA.projects.length;
+for (const expected of [10, 15, 20, total].filter((n, i, all) => n <= total && all.indexOf(n) === i)) {
   const firstNew = articles.find(article => article.hidden);
   more.handlers.click();
   assert.equal(visible().length, expected);
   assert.equal(firstNew.querySelector('.project-title-link').focused, true);
-  assert.equal(more.hidden, expected === 20);
+  assert.equal(more.hidden, expected === total);
 }
 for (const category of context.window.PORTFOLIO_DATA.categories) {
   select(category.id);
@@ -81,48 +85,36 @@ for (const category of context.window.PORTFOLIO_DATA.categories) {
   for (const section of archive.children) assert.equal(section.hidden, section.dataset.category !== category.id);
 }
 select('all');
-assert.equal(roots['#project-timeline'].querySelectorAll('.timeline-item').length, 20);
+assert.equal(roots['#project-timeline'].querySelectorAll('.timeline-item').filter(item => item.dataset.projectId).length, total);
 assert.equal(visible().length, 5);
 assert.equal(more.hidden, false);
 for (const section of archive.children) {
   assert.equal(section.hidden, section.querySelectorAll('.project').every(article => article.hidden));
 }
-const nodes = roots['#process-nodes'].children;
-const stages = roots['#skills-list'].children;
-assert.equal(nodes.length, 6);
-nodes.forEach((node, index) => assert.equal(node.children[0].href, `#${stages[index].id}`));
-nodes[0].children[0].handlers.click({ preventDefault() {} });
-assert.equal(stages[0].scrollOptions.block, 'center');
-assert.equal(stages[0].querySelector('.skill-select').attributes['aria-pressed'], 'true');
-stages[2].handlers.click({ target: { closest: () => null } });
-assert.equal(stages[2].querySelector('.skill-select').attributes['aria-pressed'], 'true');
-assert.equal(stages[0].querySelector('.skill-select').attributes['aria-pressed'], 'false');
-assert.equal(nodes[2].children[0].attributes['aria-current'], 'step');
-stages[4].handlers.click({ target: { closest: () => ({ tag: 'a' }) } });
-assert.equal(stages[2].querySelector('.skill-select').attributes['aria-pressed'], 'true');
-context.window.location.hash = '#process-stage-2';
-windowHandlers.hashchange();
-assert.equal(stages[1].querySelector('.skill-select').attributes['aria-pressed'], 'true');
-assert.equal(stages[2].querySelector('.skill-select').attributes['aria-pressed'], 'false');
-frames.splice(0).forEach(fn => fn());
-roots['#skills-list'].rect = { top: -400, bottom: 1200 };
-stages.forEach((stage, index) => { stage.rect = { top: index * 200 - 200, bottom: index * 200 }; });
-windowHandlers.scroll();
-windowHandlers.scroll();
-assert.equal(frames.length, 1);
-frames.shift()();
-assert.equal(stages[2].querySelector('.skill-select').attributes['aria-pressed'], 'true');
-stages.forEach(stage => { stage.rect.top -= 200; stage.rect.bottom -= 200; });
-windowHandlers.scroll(); frames.shift()();
-assert.equal(stages[3].querySelector('.skill-select').attributes['aria-pressed'], 'true');
-assert.equal(stages[2].querySelector('.skill-select').attributes['aria-pressed'], 'false');
-assert.equal(roots['#hero-lead'].children.length, 3);
+assert.equal(roots['#paper-list'].children.length, context.window.PORTFOLIO_DATA.papers.length);
 for (const article of articles) {
   assert.ok(!article.querySelector('.project-expand'));
-  assert.ok(article.querySelector('.project-hook')?.textContent);
+  assert.ok(article.querySelector('.project-hook')?.textContent || article.querySelector('.card-flow'));
   assert.equal(article.querySelectorAll('.project-media').length, 0);
 }
-console.log('PASS: pagination to 20; categories; focus; diagram/row selection; hash changes; hook-first cards; 3 intro paragraphs');
+if (hasStudy) {
+const { books } = context.window.STUDY;
+const folders = roots['#study-toc'].children.map(item => item.children[0]);
+const summaries = folders.map(folder => folder.children[0]);
+const detail = roots['#book-detail'];
+assert.equal(summaries.length, books.length);
+assert.equal(summaries[0].attributes['aria-current'], 'true');
+assert.equal(folders[0].querySelectorAll('.explorer-sub').length, new Set(books[0].notes.map(n => n.path[0])).size);
+assert.equal(folders[0].querySelectorAll('.explorer-folder').length, 0);  // only two levels: field folder, then majors
+let prevented = false;
+summaries[6].handlers.click({ preventDefault() { prevented = true; } });
+assert.ok(prevented);
+assert.equal(summaries[6].attributes['aria-current'], 'true');
+assert.equal(summaries[0].attributes['aria-current'], 'false');
+assert.equal(detail.style['--book'], context.window.studyColor(6));
+assert.ok(detail.querySelectorAll('.study-tree').length >= 1);
+}
+console.log('PASS: pagination to all projects; categories; focus; hook-first cards; papers and contests; bookshelf selection');
 const detailScript = readFileSync(new URL('../project-page.js', import.meta.url), 'utf8');
 for (const project of context.window.PORTFOLIO_DATA.projects) {
   const target = new Element('main');
@@ -180,5 +172,5 @@ vm.runInNewContext(detailScript, {
   window: { PORTFOLIO_DATA: context.window.PORTFOLIO_DATA, location: { search: '?id=fire-law-search' } },
   document: { ...document, querySelector: () => missing }, URLSearchParams,
 });
-assert.equal(missing.lastElementChild.href, './index.html#projects');
-console.log('PASS: 20 detail flows, links, figures, full source text and removed-project fallback');
+assert.equal(missing.lastElementChild.href, hasStudy ? './portfolio.html#projects' : './index.html#projects');
+console.log(`PASS: ${total} detail flows, links, figures, full source text and removed-project fallback`);

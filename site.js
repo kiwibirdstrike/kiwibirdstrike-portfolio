@@ -18,92 +18,34 @@ function appendLinks(target, links) {
 }
 
 function renderProfile() {
-  document.querySelector("#hero-title").textContent = data.profile.title;
-  const lead = document.querySelector("#hero-lead");
-  data.profile.lead.split("\n").forEach(paragraph => lead.append(element("p", "", paragraph)));
-
-  const skills = document.querySelector("#skills-list");
-  const processNodes = document.querySelector("#process-nodes");
-  const stageViews = [];
-  function selectStage(id) {
-    for (const view of stageViews) {
-      const selected = view.row.id === id;
-      view.row.classList.toggle("is-selected", selected);
-      view.button.setAttribute("aria-pressed", String(selected));
-      view.link.setAttribute("aria-current", selected ? "step" : "false");
-    }
+  const name = document.querySelector("#profile-name");
+  if (!name) return;
+  name.textContent = data.profile.name;
+  const links = document.querySelector("#profile-links");
+  const rows = [
+    ...data.profile.links.map(({ label, href }) => ({ label, href, text: href.replace(/^https?:\/\//, "").replace(/\/home$/, "") })),
+    { label: "Contact", href: `mailto:${data.profile.email}`, text: data.profile.email },
+  ];
+  for (const row of rows) {
+    const value = element("dd");
+    const link = element("a", "", row.text);
+    link.href = row.href;
+    if (row.href.startsWith("http")) { link.target = "_blank"; link.rel = "noreferrer"; }
+    value.append(link);
+    links.append(element("dt", "", row.label), value);
   }
-  function centerStage(row) {
-    selectStage(row.id);
-    row.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
-  }
-  data.profile.skills.forEach(({ category, question, items, example, projectId }, index) => {
-    const node = element("li", "process-node");
-    const link = element("a", "process-link");
-    link.href = `#process-stage-${index + 1}`;
-    link.append(element("span", "process-number", String(index + 1).padStart(2, "0")), element("span", "", category));
-    node.append(link);
-    processNodes.append(node);
-    const row = element("li", "skill-row");
-    row.id = `process-stage-${index + 1}`;
-    row.setAttribute("tabindex", "-1");
-    const stage = element("div", "skill-stage");
-    const number = element("span", "skill-number", String(index + 1).padStart(2, "0"));
-    number.setAttribute("aria-hidden", "true");
-    const heading = element("h3");
-    const button = element("button", "skill-select", category);
-    button.type = "button";
-    button.setAttribute("aria-label", `${category} 단계 선택`);
-    button.setAttribute("aria-pressed", "false");
-    heading.append(button);
-    stage.append(number, heading);
-    const reasoning = element("div", "skill-reasoning");
-    reasoning.append(element("p", "skill-question", question), element("p", "skill-description", items));
-    const evidence = element("a", "skill-example", example);
-    evidence.href = `./project.html?id=${encodeURIComponent(projectId)}`;
-    row.append(stage, reasoning, evidence);
-    stageViews.push({ row, button, link });
-    link.addEventListener("click", event => {
-      event.preventDefault();
-      window.history.pushState(null, "", link.href);
-      centerStage(row);
-      row.focus({ preventScroll: true });
-    });
-    row.addEventListener("click", event => {
-      if (!event.target.closest("a")) centerStage(row);
-    });
-    skills.append(row);
+  const education = document.querySelector("#profile-education");
+  data.profile.education.forEach(({ degree, school, period }) => {
+    const item = element("li");
+    item.append(element("span", "edu-degree", degree), element("span", "edu-school", school), element("span", "edu-period", period));
+    education.append(item);
   });
-  const selectFromHash = () => selectStage(window.location.hash.slice(1));
-  window.addEventListener("hashchange", selectFromHash);
-  selectFromHash();
-  let framePending = false;
-  function selectCenteredStage() {
-    framePending = false;
-    const center = window.innerHeight / 2;
-    const bounds = skills.getBoundingClientRect();
-    if (bounds.top > center || bounds.bottom < center) return;
-    const nearest = stageViews.reduce((best, view) => {
-      const rect = view.row.getBoundingClientRect();
-      const distance = Math.abs((rect.top + rect.bottom) / 2 - center);
-      return !best || distance < best.distance ? { view, distance } : best;
-    }, null);
-    selectStage(nearest.view.row.id);
-  }
-  function scheduleStageSelection() {
-    if (framePending) return;
-    framePending = true;
-    requestAnimationFrame(selectCenteredStage);
-  }
-  window.addEventListener("scroll", scheduleStageSelection, { passive: true });
-  window.addEventListener("resize", scheduleStageSelection);
-  scheduleStageSelection();
+}
 
-  document.querySelector("#profile-name").textContent = data.profile.name;
-  document.querySelector("#profile-education").textContent = data.profile.education;
-
-  const links = document.querySelector("#hero-links");
-  appendLinks(links, data.profile.links);
+// 기간 문자열("2026.09 — …", "2026년 3월 → …")의 시작일을 숫자로 바꾼다. 정렬에 쓴다.
+function startKey(project) {
+  const [, year, month, day] = project.period.match(/^(\d{4})(?:년\s*|\.)(\d{1,2})(?:(?:월\s*|\.)(\d{1,2}))?/);
+  return Number(year) * 10000 + Number(month) * 100 + Number(day || 0);
 }
 
 function projectArticle(project) {
@@ -121,14 +63,39 @@ function projectArticle(project) {
   title.append(titleLink);
   const meta = [project.period, project.team].filter(Boolean).join(" · ");
   identity.append(title, element("p", "project-period", meta));
-  const status = element("span", `status status-${project.track}`, project.status);
   const actions = element("div", "project-header-actions");
-  if (!project.metrics?.length || project.category === "research") actions.append(status);
+  if (!project.metrics?.length || project.category === "research") actions.append(element("span", `status status-${project.track}`, project.status));
   header.append(identity, actions);
 
   const body = element("div", "project-body");
-  body.append(element("p", "project-hook", project.hook || project.summary));
-  if (project.metrics?.length) {
+  if (project.cardFlow) {
+    const flow = element("dl", "card-flow");
+    project.cardFlow.forEach(({ label, text, strong }) => {
+      const row = element("div", strong ? "is-result" : "");
+      row.append(element("dt", "", label), element("dd", "", text));
+      flow.append(row);
+    });
+    body.append(flow);
+  } else body.append(element("p", "project-hook", project.hook || project.summary));
+  if (project.cardTable) {
+    const { caption, columns, rows, highlight } = project.cardTable;
+    const wrap = element("div", "card-table-wrap");
+    const table = element("table", "card-table");
+    table.append(element("caption", "", caption));
+    const head = element("tr");
+    columns.forEach(column => head.append(element("th", "", column)));
+    const thead = element("thead");
+    thead.append(head);
+    const tbody = element("tbody");
+    rows.forEach(row => {
+      const tr = element("tr", row[0] === highlight ? "is-highlight" : "");
+      row.forEach((cell, index) => tr.append(element(index ? "td" : "th", "", cell)));
+      tbody.append(tr);
+    });
+    table.append(thead, tbody);
+    wrap.append(table);
+    body.append(wrap);
+  } else if (project.metrics?.length && !project.cardFlow) {
     const metrics = element("ul", "project-metrics");
     metrics.setAttribute("aria-label", `${project.title} 핵심 결과`);
     project.metrics.forEach(({ value, label }) => {
@@ -152,6 +119,7 @@ function projectArticle(project) {
 
 function renderProjects() {
   const bar = document.querySelector("#filter-bar");
+  if (!bar) return;
   const target = document.querySelector("#project-archive");
   const result = document.querySelector("#filter-result");
   const more = document.querySelector("#load-more");
@@ -176,7 +144,9 @@ function renderProjects() {
     heading.id = `category-${category.id}`;
     section.setAttribute("aria-labelledby", heading.id);
     section.append(heading);
-    const articles = data.projects.filter(p => p.category === category.id).map(projectArticle);
+    // 최신 순: 지금도 진행 중인 프로젝트(기간에 '현재')가 맨 앞, 나머지는 시작일이 늦은 것부터.
+    const recency = project => (project.period.includes("현재") ? Infinity : startKey(project));
+    const articles = data.projects.filter(p => p.category === category.id).sort((a, b) => recency(b) - recency(a)).map(projectArticle);
     articles.forEach(article => section.append(article));
     groups.push({ category: category.id, section, articles });
     target.append(section);
@@ -217,18 +187,30 @@ function renderProjects() {
     updateVisibleProjects();
     const selected = data.categories.find(category => category.id === button.dataset.filter);
     result.textContent = `${selected?.title || "전체"} 프로젝트를 표시했습니다.`;
+    // 목록 길이가 바뀌어도 화면이 튀지 않도록, 목록 시작을 지나쳐 있으면 목록 맨 위로 올린다.
+    if (target.getBoundingClientRect().top < 0) {
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      target.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    }
   });
 }
 
+// 타임라인: 프로젝트와 수상을 날짜순으로 한 줄에 둔다. 프로젝트에서 받은 상은 그 항목에 배지로 붙이고,
+// 프로젝트 카드가 없는 수상은 수상일 위치에 따로 넣는다.
 function renderTimeline() {
   const timeline = document.querySelector("#project-timeline");
-  const projects = data.projects.map(project => {
-    const [, year, month, day] = project.period.match(/^(\d{4})(?:년\s*|\.)(\d{1,2})(?:(?:월\s*|\.)(\d{1,2}))?/);
-    return { project, year, start: Number(year) * 10000 + Number(month) * 100 + Number(day || 0) };
-  }).sort((a, b) => a.start - b.start);
+  if (!timeline) return;
+  const awards = data.awards || [];
+  const awardOf = new Map(awards.filter(a => a.projectId).map(a => [a.projectId, a]));
+  const dateKey = date => { const [y, m] = date.split(".").map(Number); return y * 10000 + m * 100; };
+  const events = [
+    ...data.projects.map(project => ({ project, start: startKey(project) })),
+    ...awards.filter(a => !a.projectId).map(award => ({ award, start: dateKey(award.date) })),
+  ].sort((a, b) => a.start - b.start);
   let currentYear;
   let list;
-  for (const { project, year } of projects) {
+  for (const event of events) {
+    const year = String(Math.floor(event.start / 10000));
     if (year !== currentYear) {
       const group = element("section", "timeline-year");
       const heading = element("h3", "", year);
@@ -239,28 +221,280 @@ function renderTimeline() {
       timeline.append(group);
       currentYear = year;
     }
-    const item = element("li", "timeline-item");
-    item.dataset.projectId = project.id;
-    item.dataset.category = project.category;
-    const link = element("a", "timeline-link", project.title);
-    link.href = `./project.html?id=${encodeURIComponent(project.id)}`;
-    const category = data.categories.find(category => category.id === project.category);
-    item.append(
-      element("p", "timeline-period", project.period),
-      link,
-      element("p", "timeline-category", category.title)
-    );
+    const item = element("li", event.project ? "timeline-item" : "timeline-item is-award");
+    const tags = element("p", "timeline-tags");
+    if (event.project) {
+      const { project } = event;
+      item.dataset.projectId = project.id;
+      item.dataset.category = project.category;
+      const link = element("a", "timeline-link", project.title);
+      link.href = `./project.html?id=${encodeURIComponent(project.id)}`;
+      const category = data.categories.find(category => category.id === project.category);
+      tags.append(element("span", "timeline-category", category.title));
+      const award = awardOf.get(project.id);
+      if (award) tags.append(element("span", "timeline-award", award.result));
+      item.append(element("p", "timeline-period", project.period), link, tags);
+    } else {
+      const { award } = event;
+      item.dataset.award = award.title;
+      tags.append(element("span", "timeline-award", award.result));
+      item.append(element("p", "timeline-period", `${award.date} · ${award.org}`), element("p", "timeline-link", award.title), tags);
+      if (award.approach) item.append(element("p", "timeline-note", award.approach));
+    }
     list.append(item);
   }
 }
 
+function projectLink(id, label) {
+  const link = element("a", "record-link", label);
+  link.href = `./project.html?id=${encodeURIComponent(id)}`;
+  return link;
+}
+
+function renderRecords() {
+  const papers = document.querySelector("#paper-list");
+  if (!papers) return;
+  data.papers.forEach(paper => {
+    const item = element("li", "record");
+    item.append(element("p", "record-title", paper.title), element("p", "record-meta", [paper.venue, paper.status, paper.role].filter(Boolean).join(" · ")));
+    if (paper.approach) item.append(element("p", "record-summary", paper.approach));
+    if (paper.projectId) item.append(projectLink(paper.projectId, "자세히 보기"));
+    papers.append(item);
+  });
+  const awards = document.querySelector("#award-list");
+  if (awards) data.awards.forEach(award => {
+    const item = element("li", "record record-award");
+    item.append(element("p", "record-date", award.date));
+    const body = element("div");
+    body.append(element("p", "record-title", award.title), element("p", "record-meta", `${award.org} · ${award.result}`));
+    if (award.approach) body.append(element("p", "record-summary", award.approach));
+    if (award.projectId) body.append(projectLink(award.projectId, "자세히 보기"));
+    item.append(body);
+    awards.append(item);
+  });
+}
+
+const escapeHtml = text => String(text).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const noteHref = note => `./note.html?n=${encodeURIComponent(note.id)}`;
+
+const RADIUS = { root: 15, cat1: 10, cat2: 7, cat3: 5.5, topic: 4.5, ext: 4 };
+const PRIORITY = { root: 0, cat1: 1, cat2: 2, cat3: 3, topic: 4, ext: 5 };
+
+function studyGraph(book) {
+  const graph = window.STUDY_GRAPH?.[book.id];
+  if (!graph) return null;
+  const lookup = new Map(window.STUDY.books.flatMap(b => b.notes.map(note => [note.id, { ...note, bookTitle: b.title }])));
+  const majors = [...new Set(book.notes.map(note => note.path[0]).filter(Boolean))];
+  const W = 1000, H = 640, pad = 80;
+  const items = graph.nodes.map(([id, nx, ny, kind, label], i) => {
+    const x = pad + nx * (W - pad * 2), y = 40 + ny * (H - 80);
+    const note = kind === "topic" || kind === "ext" ? lookup.get(id) : null;
+    const path = note ? note.path : kind.startsWith("cat") ? id.slice(book.id.length + 2).split("/") : [];
+    const text = note ? (kind === "ext" ? `${note.title} · ${note.bookTitle}` : note.title) : label;
+    return { i, id, kind, note, path, x, y, r: RADIUS[kind], label: text, tone: kind === "ext" ? -1 : Math.max(majors.indexOf(path[0]), 0) % 6 };
+  });
+  // 이름표가 겹치면 책·대분류·소분류부터 남긴다. 화면이 좁을 때는 글자가 커지므로 따로 계산한다.
+  const quietSets = [1, 1.45].map(scale => {
+    const boxes = [];
+    const quiet = new Set();
+    for (const item of [...items].sort((a, b) => PRIORITY[a.kind] - PRIORITY[b.kind])) {
+      const width = [...item.label].reduce((sum, ch) => sum + (ch.charCodeAt(0) < 128 ? 7 : 13), 0) * scale * (item.kind === "topic" || item.kind === "ext" ? 1 : 1.15);
+      const box = [item.x + item.r + 3, item.y - 9 * scale, item.x + item.r + 5 + width, item.y + 6 * scale];
+      const hit = item.kind === "ext" || (PRIORITY[item.kind] > 1 && boxes.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]));
+      if (hit) quiet.add(item.i); else boxes.push(box);
+    }
+    return quiet;
+  });
+  const nodes = items.map(item => {
+    const classes = ["graph-node", `kind-${item.kind}`, quietSets[0].has(item.i) ? "is-quiet" : "", quietSets[1].has(item.i) ? "is-quiet-sm" : ""].filter(Boolean).join(" ");
+    return `<g class="${classes}" data-index="${item.i}" data-tone="${item.tone}" transform="translate(${item.x.toFixed(1)} ${item.y.toFixed(1)})"><circle r="${item.r}"/><text x="${(item.r + 4).toFixed(1)}" y="4">${escapeHtml(item.label)}</text></g>`;
+  });
+  const edges = graph.edges.map(([a, b, type]) => `<line class="${type ? "edge-ref" : "edge-tree"}" data-a="${a}" data-b="${b}" x1="${items[a].x.toFixed(1)}" y1="${items[a].y.toFixed(1)}" x2="${items[b].x.toFixed(1)}" y2="${items[b].y.toFixed(1)}"/>`);
+  const figure = element("figure", "study-graph");
+  figure.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${escapeHtml(book.title)} 목차와 주제 연결 그래프: 주제 ${book.notes.length}개"><g class="graph-viewport"><g class="graph-edges">${edges.join("")}</g><g class="graph-nodes">${nodes.join("")}</g></g></svg>`;
+  const hint = element("p", "graph-hint", "끌어서 움직이고, 눌러서 이동");
+  hint.setAttribute("aria-hidden", "true");
+  figure.append(hint);
+  const svg = figure.querySelector?.("svg");
+  if (svg) {
+    let dragged = false;
+    const highlight = index => {
+      svg.classList.toggle("is-focused", index !== null);
+      const near = new Set([index]);
+      svg.querySelectorAll("line").forEach(line => {
+        const on = index !== null && (+line.dataset.a === index || +line.dataset.b === index);
+        line.classList.toggle("is-on", on);
+        if (on) { near.add(+line.dataset.a); near.add(+line.dataset.b); }
+      });
+      svg.querySelectorAll(".graph-node").forEach(node => node.classList.toggle("is-on", near.has(+node.dataset.index)));
+    };
+    svg.addEventListener("pointerover", event => { const node = event.target.closest(".graph-node"); highlight(node ? +node.dataset.index : null); });
+    svg.addEventListener("pointerleave", () => highlight(null));
+    svg.addEventListener("click", event => {
+      const node = event.target.closest(".graph-node");
+      if (!node || dragged) return;
+      const item = items[+node.dataset.index];
+      if (item.note) window.location.href = noteHref(item.note);
+      else if (item.kind.startsWith("cat")) {
+        const target = [...document.querySelectorAll(".study-tree [data-path]")].find(section => section.dataset.path === item.path.join("/"));
+        target?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+      }
+    });
+    if (window.d3) figure.simulation = animateGraph(svg, items, graph.edges, W, H, highlight, moved => { dragged = moved; });
+  }
+  return figure;
+}
+
+// d3가 있으면 그래프를 살아 움직이게 한다: 점 끌기, 빈 곳 끌어 이동, Ctrl(⌘)+휠 확대.
+function animateGraph(svg, items, edges, W, H, highlight, setDragged) {
+  const d3 = window.d3;
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // 계산해 둔 자리(x0, y0)로 약하게 당겨 배치를 유지한다. 처음에는 가운데에서 퍼지며 자리를 잡는다.
+  const nodes = items.map(item => ({
+    index: item.i, x0: item.x, y0: item.y, r: item.r,
+    x: still ? item.x : W / 2 + (item.x - W / 2) * 0.25, y: still ? item.y : H / 2 + (item.y - H / 2) * 0.25,
+  }));
+  const links = edges.map(([a, b, type]) => ({ source: a, target: b, type, length: Math.hypot(items[a].x - items[b].x, items[a].y - items[b].y) }));
+  const nodeEls = [...svg.querySelectorAll(".graph-node")];
+  const lineEls = [...svg.querySelectorAll(".graph-edges line")];
+  const simulation = d3.forceSimulation(nodes)
+    .force("link", d3.forceLink(links).distance(l => Math.max(30, l.length)).strength(l => l.type ? 0.04 : 0.2))
+    .force("charge", d3.forceManyBody().strength(-30).distanceMax(120))
+    .force("collide", d3.forceCollide(d => d.r + 3))
+    .force("x", d3.forceX(d => d.x0).strength(0.07))
+    .force("y", d3.forceY(d => d.y0).strength(0.07))
+    .alpha(still ? 0 : 1)
+    .alphaDecay(0.03)
+    .on("tick", () => {
+      nodes.forEach((d, i) => nodeEls[i].setAttribute("transform", `translate(${d.x.toFixed(1)} ${d.y.toFixed(1)})`));
+      links.forEach((l, i) => {
+        lineEls[i].setAttribute("x1", l.source.x.toFixed(1)); lineEls[i].setAttribute("y1", l.source.y.toFixed(1));
+        lineEls[i].setAttribute("x2", l.target.x.toFixed(1)); lineEls[i].setAttribute("y2", l.target.y.toFixed(1));
+      });
+    });
+  if (still) simulation.stop();
+  const drag = d3.drag()
+    .clickDistance(4)
+    .on("start", (event, d) => { setDragged(false); if (!event.active) simulation.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; highlight(d.index); })
+    .on("drag", (event, d) => { setDragged(true); d.fx = event.x; d.fy = event.y; })
+    .on("end", (event, d) => { if (!event.active) simulation.alphaTarget(0); d.fx = null; d.fy = null; setTimeout(() => setDragged(false), 0); });
+  d3.selectAll(nodeEls).data(nodes).call(drag);
+  if (window.matchMedia("(pointer: fine)").matches) {
+    const viewport = d3.select(svg.querySelector(".graph-viewport"));
+    d3.select(svg).call(d3.zoom()
+      .scaleExtent([0.5, 4])
+      .filter(event => (!event.button && event.type !== "wheel") || (event.type === "wheel" && (event.ctrlKey || event.metaKey)))
+      .on("zoom", event => viewport.attr("transform", event.transform)));
+  }
+  return simulation;
+}
+
+const FOLDER_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h3.6l1.8 2H16a1.5 1.5 0 0 1 1.5 1.5v7A1.5 1.5 0 0 1 16 16H4a1.5 1.5 0 0 1-1.5-1.5z"/></svg>';
+const FILE_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 2.5h6l3.5 3.5v10a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 4 16V4a1.5 1.5 0 0 1 1.5-1.5z"/><path d="M11.5 2.5V6H15"/></svg>';
+
+function icon(svg, className) {
+  const span = element("span", className);
+  span.innerHTML = svg;
+  return span;
+}
+
+// 공부방 목차는 두 단계까지만: 분야 폴더 안에 대분류. 대분류를 누르면 오른쪽 목차의 그 카드로 간다.
+const countNotes = node => node.notes.length + node.children.reduce((sum, child) => sum + countNotes(child), 0);
+
+function explorerMajors(book, onPick) {
+  const tree = window.buildStudyTree(book.notes);
+  const list = element("ul", "explorer-list");
+  for (const note of tree.notes) {
+    const item = element("li");
+    const link = element("a", "explorer-sub is-file");
+    link.href = noteHref(note);
+    link.append(icon(FILE_ICON, "explorer-icon is-file"), element("span", "explorer-name", note.title));
+    item.append(link);
+    list.append(item);
+  }
+  for (const child of tree.children) {
+    const item = element("li");
+    const link = element("a", "explorer-sub");
+    link.href = "#book-detail";
+    link.append(icon(FOLDER_ICON, "explorer-icon is-folder"), element("span", "explorer-name", child.name), element("span", "explorer-count", String(countNotes(child))));
+    link.addEventListener("click", event => { event.preventDefault(); onPick(book, child.name); });
+    item.append(link);
+    list.append(item);
+  }
+  return list;
+}
+
+function renderStudy() {
+  const toc = document.querySelector("#study-toc");
+  if (!toc || !window.STUDY) return;
+  const detail = document.querySelector("#book-detail");
+  const { books } = window.STUDY;
+  const entries = [];
+  let current = null;
+
+  let activeGraph = null;
+  function openBook(book, fromClick) {
+    activeGraph?.simulation?.stop();
+    current = book;
+    for (const entry of entries) {
+      const selected = entry.book === book;
+      entry.item.className = selected ? "explorer-book is-current" : "explorer-book";
+      entry.summary.setAttribute("aria-current", selected ? "true" : "false");
+      if (selected) entry.folder.open = true;
+    }
+    detail.style.setProperty("--book", window.studyColor(books.indexOf(book)));
+    detail.textContent = "";
+    const heading = element("div", "book-detail-heading");
+    const start = element("a", "study-start", "처음부터 공부하기");
+    start.href = noteHref(book.notes[0]);
+    heading.append(element("h3", "", book.title), element("span", "book-detail-count", `${book.notes.length}개 주제`), start);
+    detail.append(heading);
+    const graph = studyGraph(book);
+    activeGraph = graph;
+    if (graph) detail.append(graph);
+    detail.append(window.renderStudyTree(book.notes, { linkFor: noteHref }));
+    if (fromClick && detail.getBoundingClientRect().top < 0) detail.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  }
+
+  function pickMajor(book, name) {
+    if (current !== book) openBook(book, false);
+    const card = [...detail.querySelectorAll(".study-tree [data-path]")].find(section => section.dataset.path === name);
+    card?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  }
+
+  books.forEach((book, index) => {
+    const item = element("li", "explorer-book");
+    item.style.setProperty("--book", window.studyColor(index));
+    const folder = element("details", "explorer-folder is-book");
+    const summary = element("summary", "explorer-row");
+    summary.setAttribute("aria-controls", "book-detail");
+    summary.append(icon(FOLDER_ICON, "explorer-icon is-folder"), element("span", "explorer-name", book.title), element("span", "explorer-count", String(book.notes.length)));
+    folder.append(summary, explorerMajors(book, pickMajor));
+    // 다른 분야를 누르면 펼치고 오른쪽에 연다. 이미 열린 분야를 누르면 폴더만 접고 편다.
+    summary.addEventListener("click", event => {
+      if (current !== book) {
+        event.preventDefault();
+        openBook(book, true);
+      }
+    });
+    item.append(folder);
+    entries.push({ book, item, folder, summary });
+    toc.append(item);
+  });
+  const requested = new URLSearchParams(window.location.search || "").get("book")?.normalize("NFC");
+  openBook(books.find(book => book.id === requested) || books[0], false);
+  if (!window.matchMedia("(min-width: 801px)").matches) entries.forEach(entry => { entry.folder.open = false; });
+}
+
 renderProfile();
+renderStudy();
+renderRecords();
 renderProjects();
 renderTimeline();
 
 function scrollToCurrentHash() {
   if (!window.location.hash) return;
-  document.querySelector(window.location.hash)?.scrollIntoView({ block: window.location.hash.startsWith("#process-stage-") ? "center" : "start" });
+  document.querySelector(window.location.hash)?.scrollIntoView({ block: "start" });
 }
 
 if (window.location.hash) {

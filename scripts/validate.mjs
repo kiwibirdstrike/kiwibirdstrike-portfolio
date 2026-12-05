@@ -1,7 +1,10 @@
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import vm from "node:vm";
 
-const requiredFiles = ["index.html", "portfolio.css", "site.js", "portfolio-content.js", "project-visuals.js", ".nojekyll", "project.html", "project-page.js"];
+// 공부방이 들어간 버전(메인 = 공부방, portfolio.html = 포트폴리오)과 포트폴리오만 있는 버전(메인 = 포트폴리오)을 함께 검사한다.
+const hasStudy = existsSync(new URL("../notes/manifest.js", import.meta.url));
+const requiredFiles = ["index.html", "portfolio.css", "site.js", "portfolio-content.js", "project-visuals.js", ".nojekyll", "project.html", "project-page.js", "assets/profile.jpg",
+  ...(hasStudy ? ["portfolio.html", "note.html", "note-page.js", "study-tree.js", "notes/manifest.js", "notes/graph.js"] : [])];
 const requiredKeys = [
   "profile",
   "tracks",
@@ -77,9 +80,21 @@ for (const project of projects) {
     } else fail();
   }
 }
-for (const skill of data.profile.skills) {
-  if (!skill.category || !skill.question || !skill.items || !skill.example || !projects.some(p => p.id === skill.projectId)) {
-    throw new Error('Incomplete capability stage or invalid project link');
+if (!data.profile.education?.length || data.profile.education.some(e => !e.degree || !e.school || !e.period)) throw new Error('Education entries need degree, school, period');
+for (const item of [...data.papers, ...data.awards]) {
+  if (!item.title || (item.projectId && !projects.some(p => p.id === item.projectId))) throw new Error('Invalid record: ' + item.title);
+}
+const studyContext = { window: {} };
+if (hasStudy) vm.runInNewContext(readFileSync(new URL('../notes/manifest.js', import.meta.url), 'utf8'), studyContext);
+const study = studyContext.window.STUDY || { groups: [], books: [] };
+const studyGroups = new Set(study.groups.map(g => g.id));
+for (const book of study.books) {
+  if (!book.title || !studyGroups.has(book.group) || !book.notes.length) throw new Error('Invalid study book: ' + book.id);
+  for (const note of book.notes) {
+    if (note.id.includes('//') || !note.id.startsWith(book.id + '/')) throw new Error('Invalid note id: ' + note.id);
+    for (const level of ['easy', 'deep']) {
+      if (note.levels[level] && !statSync(new URL(`../notes/${note.id}.${level}.md`, import.meta.url)).isFile()) throw new Error('Missing written note: ' + note.id + ' ' + level);
+    }
   }
 }
 if (projects.length !== 20 || new Set(projects.map(p => p.id)).size !== 20) throw new Error('Expected 20 unique projects');
@@ -92,7 +107,7 @@ for (const p of projects) {
     if (!p.story?.[key]) throw new Error('Missing story stage ' + key + ' on ' + p.id);
   }
 }
-for (const id of ['quant-agent','imputation','digital-bio','fire-law-search']) {
+for (const id of ['quant-agent','imputation','digital-bio','fire-law-search','kamp']) {
   if (projects.some(p => p.id === id)) throw new Error('Removed project remains: ' + id);
 }
 
@@ -140,13 +155,14 @@ for (const pattern of privatePatterns) {
 }
 
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const portfolioHtml = hasStudy ? readFileSync(new URL("../portfolio.html", import.meta.url), "utf8") : html;
 if ("credentials" in data || html.includes('credentials-list') || html.includes('credentials-title')) {
   throw new Error("Removed credentials section remains");
 }
-if (html.includes('id="history"') || html.includes('id="featured-projects"') || !html.includes('id="project-archive"')) {
+if (portfolioHtml.includes('id="history"') || portfolioHtml.includes('id="featured-projects"') || !portfolioHtml.includes('id="project-archive"') || (hasStudy && (!html.includes('id="study-toc"') || !html.includes('href="./portfolio.html"'))) || (!hasStudy && (html.includes('study') || existsSync(new URL("../portfolio.html", import.meta.url))))) {
   throw new Error("Expected a single categorized archive without the history section");
 }
-if (!html.includes('name="robots" content="noindex, nofollow"')) {
+if (![html, portfolioHtml].every(page => page.includes('name="robots" content="noindex, nofollow"'))) {
   throw new Error("Missing noindex metadata");
 }
 if (
@@ -155,9 +171,6 @@ if (
   html.includes("profile-panel")
 ) {
   throw new Error("Profile still contains photo-placeholder styling");
-}
-if (html.indexOf('class="profile-summary"') > html.indexOf('id="hero-title"')) {
-  throw new Error("Profile summary must appear before the hero introduction");
 }
 
 const app = readFileSync(new URL("../site.js", import.meta.url), "utf8");

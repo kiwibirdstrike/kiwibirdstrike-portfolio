@@ -100,6 +100,18 @@ window.PROJECT_VISUALS = {
     credit: "논문 Figure 4 · ATUS 2022–2024",
     caption: "점은 응답자의 시간 사용 비율과 고용 상태를 나타냅니다. 검은 선은 시간 사용 비율이 달라질 때 고용 확률의 변화 양상이 달라지는 위치입니다. 취업자와 비취업자를 직접 나누는 분류선은 아닙니다."
   }],
+  "crane-sphere": [{
+    type: "table", placement: "outcome", title: "같은 자료로 비교한 스플라인 4종", sources: ["result"],
+    columns: ["방법", "표본 내 RMSE (km)", "교차검증 RMSE (km)", "지구 표면에서 벗어난 거리"],
+    rows: [
+      ["좌표별 smoothing spline (ℝ³)", "9.8", "638.3", "최대 115,955km"],
+      ["Penalized B-spline (ℝ³)", "156.2", "912.6", "평균 389.6km, 최대 1,910km"],
+      ["구면 geodesic spline (𝕊²)", "109.1", "554.3", "0 (항상 표면 위)"],
+      ["Albers 투영 B-spline", "295.1", "1,010.4", "2차원 지도라 해당 없음"]
+    ],
+    highlight: "구면 geodesic spline (𝕊²)",
+    caption: "두루미 13마리 평균입니다. 교차검증은 10-fold 시간 블록 방식입니다. 표본 내 오차가 가장 작은 방법은 관측 사이 구간에서 경로가 지구 밖으로 벗어났습니다."
+  }],
   "gcer": [
   {
     "type": "image",
@@ -560,21 +572,6 @@ window.PROJECT_VISUALS = {
     "alt": "수요 변화와 기존 시설 접근성, 예산 제약을 MCLP에 입력하고 웹 도구에서 결과를 비교하는 구조.",
     "credit": "프로젝트 수행 내용을 바탕으로 재구성한 구조도",
     "caption": "Trend Filtering으로 수요 변화를 반영하고, MCLP로 예산 조건별 입지 대안을 구했습니다."
-}],
-  "kamp": [{
-    "type": "image",
-    "placement": "approach",
-    "replacesWorkflow": true,
-    "title": "센서 분석 결과를 현장 설명으로 연결",
-    "sources": [
-        "process"
-    ],
-    "src": "./assets/projects/manufacturing-tool.svg",
-    "width": 433,
-    "height": 600,
-    "alt": "센서 데이터와 공정 담당자의 설명을 전처리에 반영하고, 예측 결과를 LangChain과 GPT API의 설명 기능 및 웹 화면으로 전달하는 구조.",
-    "credit": "프로젝트 수행 내용을 바탕으로 재구성한 구조도",
-    "caption": "분석 결과와 현장 담당자가 이해하는 설명을 같은 화면에서 확인하도록 구성했습니다."
 }],
   "english-survey": [{
     type: "table", placement: "outcome", title: "설문 해석에 필요한 질문과 분석 근거", sources: ["process", "result"],

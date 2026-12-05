@@ -202,7 +202,7 @@ function renderNotFound() {
   target.append(
     element("p", "eyebrow", "PROJECT NOT FOUND"),
     element("h1", "project-page-title", "프로젝트를 찾을 수 없습니다."),
-    element("p", "project-page-lead", "메인 포트폴리오에서 프로젝트를 다시 선택해 주세요."),
+    element("p", "project-page-lead", "처음 화면에서 프로젝트를 다시 선택해 주세요."),
     element("a", "text-link", "프로젝트 목록으로 돌아가기 ↗")
   );
   target.lastElementChild.href = "./index.html#projects";
@@ -210,7 +210,7 @@ function renderNotFound() {
 
 function renderProject(project) {
   const visuals = window.PROJECT_VISUALS[project.id];
-  document.title = `${project.title} | 이주성 포트폴리오`;
+  document.title = `${project.title} | 이주성`;
   const header = element("header", "project-page-header");
   const back = element("a", "back-link", "← 프로젝트 목록");
   back.href = "./index.html#projects";
