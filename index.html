@@ -8,9 +8,9 @@
     <meta name="description" content="이주성의 연구, 프로젝트, 수상">
     <title>이주성 | 포트폴리오</title>
     <meta property="og:title" content="이주성 | 포트폴리오">
-    <link rel="stylesheet" href="./portfolio.css?v=20261205-31">
-    <script src="./portfolio-content.js?v=20261205-31" defer></script>
-    <script src="./site.js?v=20261205-31" defer></script>
+    <link rel="stylesheet" href="./portfolio.css?v=20261206-39">
+    <script src="./portfolio-content.js?v=20261206-39" defer></script>
+    <script src="./site.js?v=20261206-39" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#top">본문으로 건너뛰기</a>
@@ -59,8 +59,14 @@
       </section>
 
       <section class="section-shell timeline-section" id="timeline" aria-labelledby="timeline-title">
-        <h2 class="block-title" id="timeline-title">Timeline</h2>
-        <div id="project-timeline"></div>
+        <div class="timeline-head">
+          <h2 class="block-title" id="timeline-title">Timeline</h2>
+          <div class="timeline-controls">
+            <button type="button" data-timeline-scroll="-1" aria-label="타임라인 이전으로" aria-controls="project-timeline">←</button>
+            <button type="button" data-timeline-scroll="1" aria-label="타임라인 다음으로" aria-controls="project-timeline">→</button>
+          </div>
+        </div>
+        <div id="project-timeline" tabindex="0" aria-label="연도별 타임라인, 옆으로 스크롤"></div>
       </section>
 
     </main>

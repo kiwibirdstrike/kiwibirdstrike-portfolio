@@ -197,31 +197,103 @@ function renderProjects() {
 
 // 타임라인: 프로젝트와 수상을 날짜순으로 한 줄에 둔다. 프로젝트에서 받은 상은 그 항목에 배지로 붙이고,
 // 프로젝트 카드가 없는 수상은 수상일 위치에 따로 넣는다.
+// 타임라인 가로 배치: 1개월 = MONTH_PX, 겹치는 기간은 줄(lane)을 나눈다.
+const MONTH_PX = 120;
+
+// 연·월(·일)을 "개월" 단위 실수로 바꾼다. 끝 날짜는 그날(일이 없으면 그달)이 끝나는 시점.
+function monthPos(year, month, day, isEnd) {
+  const base = year * 12 + (month - 1);
+  if (!day) return base + (isEnd ? 1 : 0);
+  return base + (isEnd ? day : day - 1) / new Date(year, month, 0).getDate();
+}
+
+// "2026.07 — 2026.12", "2026년 6월 22일 → 2026년 9월 20일", "2026.08.07–10.23 · …", "2026.03 — 현재"
+function periodRange(period) {
+  const numbers = text => (text.match(/\d+/g) || []).map(Number);
+  const [startText, endText = ""] = period.split(/\s*[—→–]\s*/);
+  const [y, m, d] = numbers(startText);
+  const start = monthPos(y, m, d, false);
+  let end;
+  if (/현재/.test(endText)) {
+    const today = new Date();
+    end = monthPos(today.getFullYear(), today.getMonth() + 1, today.getDate(), true);
+  } else {
+    let parts = numbers(endText.split("·")[0]);
+    if (parts.length && parts[0] < 1000) parts = [y, ...parts];
+    end = parts.length >= 2 ? monthPos(parts[0], parts[1], parts[2], true) : monthPos(y, m, d, true);
+  }
+  return { start, end: Math.max(start, end) };
+}
+
+// 글자 폭 대략치(px). 줄 배정에만 쓴다.
+const textWidth = text => [...String(text)].reduce((sum, ch) => sum + (/[가-힣]/.test(ch) ? 15 : 8), 0);
+
 function renderTimeline() {
   const timeline = document.querySelector("#project-timeline");
   if (!timeline) return;
   const awards = data.awards || [];
   const awardOf = new Map(awards.filter(a => a.projectId).map(a => [a.projectId, a]));
-  const dateKey = date => { const [y, m] = date.split(".").map(Number); return y * 10000 + m * 100; };
   const events = [
-    ...data.projects.map(project => ({ project, start: startKey(project) })),
-    ...awards.filter(a => !a.projectId).map(award => ({ award, start: dateKey(award.date) })),
+    ...data.projects.map(project => ({ project, ...periodRange(project.period) })),
+    ...awards.filter(a => !a.projectId).map(award => {
+      const [y, m] = award.date.split(".").map(Number);
+      const point = monthPos(y, m, 0, false) + 0.5;
+      return { award, start: point, end: point };
+    }),
   ].sort((a, b) => a.start - b.start);
+
+  const origin = Math.floor(events[0].start);
+  // 층은 기간이 겹칠 때만 늘린다. 글자 칸이 다음 항목 자리를 막으면 앞 글자 칸을 줄인다(최소 MIN_LABEL).
+  const MIN_LABEL = 120;
+  const GAP = 10;
+  const laneLast = [];
+  for (const event of events) {
+    const label = event.project ? event.project.title : event.award.title;
+    event.x = Math.round((event.start - origin) * MONTH_PX);
+    event.w = Math.round((event.end - event.start) * MONTH_PX);
+    event.box = Math.max(event.w, Math.min(200, Math.max(140, textWidth(label) + 28)));
+    let lane = laneLast.findIndex(last => last.x + last.box + GAP <= event.x);
+    if (lane < 0) lane = laneLast.findIndex(last => last.x + Math.max(last.w, MIN_LABEL) + GAP <= event.x);
+    if (lane < 0) { lane = laneLast.length; laneLast.push(null); }
+    const last = laneLast[lane];
+    if (last) last.box = Math.max(last.w, Math.min(last.box, event.x - last.x - GAP));
+    laneLast[lane] = event;
+    event.lane = lane;
+  }
+  const lastMonth = Math.ceil(Math.max(...events.map(e => e.end)));
+
+  const track = element("div", "timeline-track");
+  track.setAttribute("style", `--track-w:${(lastMonth - origin) * MONTH_PX};--lanes:${laneLast.length};--month:${MONTH_PX}px`);
+  const axis = element("div", "timeline-axis");
+  axis.setAttribute("aria-hidden", "true");
+  for (let month = origin; month < lastMonth; month += 1) {
+    const tick = element("span", "timeline-month", `${(month % 12) + 1}월`);
+    tick.setAttribute("style", `--x:${(month - origin) * MONTH_PX}`);
+    axis.append(tick);
+  }
+  track.append(axis);
+  timeline.append(track);
+
   let currentYear;
   let list;
   for (const event of events) {
-    const year = String(Math.floor(event.start / 10000));
+    const year = String(Math.floor(event.start / 12));
     if (year !== currentYear) {
       const group = element("section", "timeline-year");
       const heading = element("h3", "", year);
       heading.id = `timeline-year-${year}`;
+      heading.setAttribute("style", `--x:${Math.max(0, (Number(year) * 12 - origin) * MONTH_PX)}`);
       group.setAttribute("aria-labelledby", heading.id);
       list = element("ol", "timeline-list");
       group.append(heading, list);
-      timeline.append(group);
+      track.append(group);
       currentYear = year;
     }
     const item = element("li", event.project ? "timeline-item" : "timeline-item is-award");
+    item.setAttribute("style", `--x:${event.x};--w:${event.w};--box:${event.box};--lane:${event.lane}`);
+    const span = element("span", "timeline-span");
+    span.setAttribute("aria-hidden", "true");
+    item.append(span);
     const tags = element("p", "timeline-tags");
     if (event.project) {
       const { project } = event;
@@ -241,6 +313,7 @@ function renderTimeline() {
       item.append(element("p", "timeline-period", `${award.date} · ${award.org}`), element("p", "timeline-link", award.title), tags);
       if (award.approach) item.append(element("p", "timeline-note", award.approach));
     }
+    item.setAttribute("title", event.project ? `${event.project.title}\n${event.project.period}` : `${event.award.title}\n${event.award.date} · ${event.award.org}${event.award.approach ? `\n${event.award.approach}` : ""}`);
     list.append(item);
   }
 }
@@ -491,6 +564,23 @@ renderStudy();
 renderRecords();
 renderProjects();
 renderTimeline();
+
+function setupTimelineScroll() {
+  const track = document.querySelector("#project-timeline");
+  const buttons = [...document.querySelectorAll("[data-timeline-scroll]")];
+  if (!track || !buttons.length) return;
+  const update = () => buttons.forEach(button => {
+    const forward = Number(button.dataset.timelineScroll) > 0;
+    button.disabled = forward ? track.scrollLeft + track.clientWidth >= track.scrollWidth - 1 : track.scrollLeft <= 1;
+  });
+  buttons.forEach(button => button.addEventListener("click", () => {
+    track.scrollBy({ left: Number(button.dataset.timelineScroll) * track.clientWidth * 0.8, behavior: "smooth" });
+  }));
+  track.addEventListener("scroll", update, { passive: true });
+  window.addEventListener("resize", update);
+  update();
+}
+setupTimelineScroll();
 
 function scrollToCurrentHash() {
   if (!window.location.hash) return;

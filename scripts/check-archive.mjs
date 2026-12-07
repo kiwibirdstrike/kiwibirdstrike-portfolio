@@ -57,7 +57,7 @@ assert.deepEqual(timelineItems.map(item => item.dataset.projectId), [
   'booth-layout', 'lh-vacancy', 'crane-sphere', 'wine-survey', 'weather-study', 'khd',
   'care-demand', 'sports-location', 'tvspline', 'english-survey',
   'lab-rooms', 'jobis', 'polygram', 'autoresearch', 'worldquant',
-  'lg-aimers-9', 'media-trust', 'eumseong-fire', 'gcer', 'port-matching'
+  'lg-aimers-9', 'gcer', 'media-trust', 'eumseong-fire', 'port-matching'
 ]);
 for (const item of timelineItems) {
   assert.equal(item.querySelector('.timeline-link').href, `./project.html?id=${item.dataset.projectId}`);

@@ -550,7 +550,7 @@ window.PORTFOLIO_DATA = {
       "story": {"problem":"유사도 검색이 놓치는 멀티홉 근거","approach":"통계 모형에서 검색 규칙 유도","validation":"동일 조건 비교와 통계적 검증","outcome":"근거 검색 성능과 적용 한계"},
       "title": "GCER: Auto-Logistic Modeling for Multi-Hop Evidence Retrieval",
       "subtitle": "auto-logistic 모형으로 유도한 멀티홉 근거 검색",
-      "period": "2026.09 — 2026.12",
+      "period": "2026.07 — 2026.12",
       "track": "llm",
       "status": "Expert Systems With Applications · Submitted",
       "media": null,
